@@ -190,7 +190,8 @@ func parseLineForChannel(c *context) {
 
 	channel := channelRegex.FindStringSubmatch(c.line)
 	if channel == nil {
-		if anyChannelRegex.MatchString(c.line) {
+		// Before a known channel there is no series to overwrite, and a protocol of unknown channels only keeps its counts.
+		if c.current.IPVersion != "" && anyChannelRegex.MatchString(c.line) {
 			c.inUnknownChannel = true
 			c.handled = true
 		}

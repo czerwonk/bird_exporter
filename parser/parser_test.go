@@ -503,3 +503,17 @@ func TestChannelParsedFromRawSocketReplyCode(t *testing.T) {
 	require.Equal(t, "6", protocols[1].IPVersion)
 	require.EqualValues(t, 3, protocols[1].Imported)
 }
+
+func TestProtocolWithOnlyAnUnknownChannelKeepsItsRoutes(t *testing.T) {
+	data := []byte("flowspec6 Static master6 up 2026-12-15 18:13:56\n" +
+		"  Channel flow6\n" +
+		"    Input filter:   ACCEPT\n" +
+		"    Output filter:  REJECT\n" +
+		"    Routes:         10 imported, 0 exported, 10 preferred\n")
+
+	protocols, err := ParseProtocolsWithError(data, "")
+	require.NoError(t, err)
+	require.Len(t, protocols, 1)
+	require.EqualValues(t, 10, protocols[0].Imported)
+	require.Equal(t, "ACCEPT", protocols[0].ImportFilter)
+}
