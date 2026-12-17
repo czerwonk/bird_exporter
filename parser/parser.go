@@ -21,6 +21,7 @@ var (
 	routeChangeRegex *regexp.Regexp
 	filterRegex      *regexp.Regexp
 	channelRegex     *regexp.Regexp
+	anyChannelRegex  *regexp.Regexp
 )
 
 type context struct {
@@ -29,6 +30,8 @@ type context struct {
 	handled   bool
 	protocols []*protocol.Protocol
 	ipVersion string
+	// set while inside a channel without metrics (vpn6-mpls, flow6, ...), whose lines would land in the previous channel
+	inUnknownChannel bool
 }
 
 func init() {
@@ -39,6 +42,7 @@ func init() {
 	routeChangeRegex = regexp.MustCompile(`(Import|Export) (updates|withdraws):\s+(\d+|---)\s+(\d+|---)\s+(\d+|---)\s+(\d+|---)\s+(\d+|---)(?:\s+(\d+|---)\s+(\d+|---))?`)
 	filterRegex = regexp.MustCompile(`(Input|Output) filter:\s+(.*)`)
 	channelRegex = regexp.MustCompile(`^(?:100[26]-)?\s+Channel (?:ipv|roa)(4|6)(?:\s|$)`)
+	anyChannelRegex = regexp.MustCompile(`^(?:100[26]-)?\s+Channel \S+$`)
 }
 
 // ParseProtocols parses bird output and returns protocol.Protocol structs
@@ -60,6 +64,7 @@ func ParseProtocolsWithError(data []byte, ipVersion string) ([]*protocol.Protoco
 		parseLineForProtocol,
 		parseLineForDescription,
 		parseLineForChannel,
+		skipUnknownChannelLine,
 		parseLineForRoutes,
 		parseLineForRouteChanges,
 		parseLineForFilterName,
@@ -89,6 +94,7 @@ func handleEmptyLine(c *context) {
 	}
 
 	c.current = nil
+	c.inUnknownChannel = false
 	c.handled = true
 }
 
@@ -106,6 +112,7 @@ func parseLineForProtocol(c *context) {
 	c.current.State = match[6]
 
 	c.protocols = append(c.protocols, c.current)
+	c.inUnknownChannel = false
 	c.handled = true
 }
 
@@ -183,25 +190,41 @@ func parseLineForChannel(c *context) {
 
 	channel := channelRegex.FindStringSubmatch(c.line)
 	if channel == nil {
+		// Before a known channel there is no series to overwrite, and a protocol of unknown channels only keeps its counts.
+		if c.current.IPVersion != "" && anyChannelRegex.MatchString(c.line) {
+			c.inUnknownChannel = true
+			c.handled = true
+		}
 		return
 	}
+	c.inUnknownChannel = false
 
 	if len(c.current.IPVersion) == 0 {
-		c.current.IPVersion = channel[1]
+		// The lines of an unknown channel before this one went into the protocol; none of them are this channel's.
+		*c.current = *channelOf(c.current, channel[1])
 	} else {
-		c.current = &protocol.Protocol{
-			Name:        c.current.Name,
-			Description: c.current.Description,
-			Proto:       c.current.Proto,
-			Up:          c.current.Up,
-			State:       c.current.State,
-			Uptime:      c.current.Uptime,
-			IPVersion:   channel[1],
-		}
+		c.current = channelOf(c.current, channel[1])
 		c.protocols = append(c.protocols, c.current)
 	}
 
 	c.handled = true
+}
+
+// channelOf starts the series of one of p's channels with p's protocol attributes alone.
+func channelOf(p *protocol.Protocol, ipVersion string) *protocol.Protocol {
+	return &protocol.Protocol{
+		Name:        p.Name,
+		Description: p.Description,
+		Proto:       p.Proto,
+		Up:          p.Up,
+		State:       p.State,
+		Uptime:      p.Uptime,
+		IPVersion:   ipVersion,
+	}
+}
+
+func skipUnknownChannelLine(c *context) {
+	c.handled = c.inUnknownChannel
 }
 
 func parseLineForRoutes(c *context) {
