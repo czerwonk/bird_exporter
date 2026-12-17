@@ -517,3 +517,26 @@ func TestProtocolWithOnlyAnUnknownChannelKeepsItsRoutes(t *testing.T) {
 	require.EqualValues(t, 10, protocols[0].Imported)
 	require.Equal(t, "ACCEPT", protocols[0].ImportFilter)
 }
+
+func TestUnknownChannelBeforeAnIdleKnownOneLeavesItNothing(t *testing.T) {
+	data := []byte("rr1 BGP --- up 2026-12-15 18:13:56 Established\n" +
+		"  Channel flow6\n" +
+		"    State:          UP\n" +
+		"    Input filter:   ACCEPT\n" +
+		"    Output filter:  ACCEPT\n" +
+		"    Routes:         10 imported, 0 exported, 10 preferred\n" +
+		"    Route change stats:     received   rejected   filtered    ignored   accepted\n" +
+		"      Import updates:             25          0          0         10         15\n" +
+		"  Channel ipv4\n" +
+		"    State:          DOWN\n" +
+		"    Input filter:   (unnamed)\n" +
+		"    Output filter:  (unnamed)\n")
+
+	protocols, err := ParseProtocolsWithError(data, "")
+	require.NoError(t, err)
+	require.Len(t, protocols, 1)
+	require.Equal(t, "4", protocols[0].IPVersion)
+	require.EqualValues(t, 0, protocols[0].Imported)
+	require.EqualValues(t, 0, protocols[0].ImportUpdates.Received)
+	require.Equal(t, "(unnamed)", protocols[0].ImportFilter)
+}

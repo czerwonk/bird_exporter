@@ -200,21 +200,27 @@ func parseLineForChannel(c *context) {
 	c.inUnknownChannel = false
 
 	if len(c.current.IPVersion) == 0 {
-		c.current.IPVersion = channel[1]
+		// The lines of an unknown channel before this one went into the protocol; none of them are this channel's.
+		*c.current = *channelOf(c.current, channel[1])
 	} else {
-		c.current = &protocol.Protocol{
-			Name:        c.current.Name,
-			Description: c.current.Description,
-			Proto:       c.current.Proto,
-			Up:          c.current.Up,
-			State:       c.current.State,
-			Uptime:      c.current.Uptime,
-			IPVersion:   channel[1],
-		}
+		c.current = channelOf(c.current, channel[1])
 		c.protocols = append(c.protocols, c.current)
 	}
 
 	c.handled = true
+}
+
+// channelOf starts the series of one of p's channels with p's protocol attributes alone.
+func channelOf(p *protocol.Protocol, ipVersion string) *protocol.Protocol {
+	return &protocol.Protocol{
+		Name:        p.Name,
+		Description: p.Description,
+		Proto:       p.Proto,
+		Up:          p.Up,
+		State:       p.State,
+		Uptime:      p.Uptime,
+		IPVersion:   ipVersion,
+	}
 }
 
 func skipUnknownChannelLine(c *context) {
