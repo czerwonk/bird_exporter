@@ -42,6 +42,41 @@ func TestMultiChannelPreservesProtocolMetadata(t *testing.T) {
 	require.Equal(t, "6", protocols[1].IPVersion)
 }
 
+func TestUnknownChannelsDoNotOverwriteKnownOnes(t *testing.T) {
+	data := []byte("rr1 BGP --- up 2026-12-15 18:13:56 Established\n" +
+		"  Channel flow6\n" +
+		"    Input filter:   ACCEPT\n" +
+		"    Output filter:  ACCEPT\n" +
+		"    Routes:         10 imported, 0 exported, 10 preferred\n" +
+		"  Channel ipv4\n" +
+		"    Input filter:   ACCEPT\n" +
+		"    Output filter:  (unnamed)\n" +
+		"    Routes:         8 imported, 1 exported, 8 preferred\n" +
+		"  Channel ipv6\n" +
+		"    Input filter:   (unnamed)\n" +
+		"    Output filter:  (unnamed)\n" +
+		"    Routes:         268319 imported, 2 exported, 268319 preferred\n" +
+		"    Route change stats:     received   rejected   filtered    ignored   accepted\n" +
+		"      Import updates:        1903499          0          0      25030    1878469\n" +
+		"  Channel vpn6-mpls\n" +
+		"    Input filter:   ACCEPT\n" +
+		"    Output filter:  ACCEPT\n" +
+		"    Routes:         7 imported, 7 exported, 7 preferred\n" +
+		"    Route change stats:     received   rejected   filtered    ignored   accepted\n" +
+		"      Import updates:             25          0          0         10         15\n")
+
+	protocols, err := ParseProtocolsWithError(data, "")
+	require.NoError(t, err)
+	require.Len(t, protocols, 2)
+	require.Equal(t, "4", protocols[0].IPVersion)
+	require.EqualValues(t, 8, protocols[0].Imported)
+	require.Equal(t, "(unnamed)", protocols[0].ExportFilter)
+	require.Equal(t, "6", protocols[1].IPVersion)
+	require.EqualValues(t, 268319, protocols[1].Imported)
+	require.Equal(t, "(unnamed)", protocols[1].ImportFilter)
+	require.EqualValues(t, 1903499, protocols[1].ImportUpdates.Received)
+}
+
 func TestRPKIChannelsRemainSeparate(t *testing.T) {
 	data := []byte("r3k RPKI --- up 00:01:00 Established\n" +
 		"  Channel roa4\n" +
