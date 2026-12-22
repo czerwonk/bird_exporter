@@ -19,7 +19,7 @@ import (
 	log "github.com/sirupsen/logrus"
 )
 
-var version = "1.7.2"
+var version = "1.7.3"
 
 const (
 	serverReadHeaderTimeout = 5 * time.Second
