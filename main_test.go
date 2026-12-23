@@ -94,6 +94,27 @@ func TestHTTPMuxServesMetrics(t *testing.T) {
 	}
 }
 
+func TestHTTPMuxServesMetricsAtRootPath(t *testing.T) {
+	defer func() {
+		if r := recover(); r != nil {
+			t.Fatalf("newHTTPMux panicked for telemetry path \"/\": %v", r)
+		}
+	}()
+
+	metricsCalled := false
+	mux := newHTTPMux("/", func(w http.ResponseWriter, _ *http.Request) {
+		metricsCalled = true
+		w.WriteHeader(http.StatusNoContent)
+	})
+
+	response := httptest.NewRecorder()
+	mux.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/", nil))
+
+	if !metricsCalled || response.Code != http.StatusNoContent {
+		t.Fatalf("metricsCalled = %v, status = %d", metricsCalled, response.Code)
+	}
+}
+
 func TestPrometheusHandlerFailsClosedOnGatherError(t *testing.T) {
 	registry := prometheus.NewRegistry()
 	registry.MustRegister(&invalidCollector{})

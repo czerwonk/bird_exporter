@@ -127,6 +127,12 @@ func startServer() {
 
 func newHTTPMux(metricsPath string, metricsHandler http.HandlerFunc) *http.ServeMux {
 	mux := http.NewServeMux()
+	if metricsPath == "/" {
+		// The metrics handler already owns "/", a second registration would panic.
+		mux.HandleFunc(metricsPath, metricsOnlyHandler(metricsHandler))
+		return mux
+	}
+
 	mux.HandleFunc("/", func(w http.ResponseWriter, request *http.Request) {
 		if request.URL.Path != "/" {
 			http.NotFound(w, request)
@@ -151,15 +157,19 @@ func newHTTPMux(metricsPath string, metricsHandler http.HandlerFunc) *http.Serve
 			log.Warnf("Could not write landing page: %v", err)
 		}
 	})
-	mux.HandleFunc(metricsPath, func(w http.ResponseWriter, request *http.Request) {
+	mux.HandleFunc(metricsPath, metricsOnlyHandler(metricsHandler))
+	return mux
+}
+
+func metricsOnlyHandler(metricsHandler http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, request *http.Request) {
 		if request.Method != http.MethodGet {
 			w.Header().Set("Allow", "GET")
 			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 			return
 		}
 		metricsHandler(w, request)
-	})
-	return mux
+	}
 }
 
 func newHTTPServer(address string, handler http.Handler) *http.Server {
